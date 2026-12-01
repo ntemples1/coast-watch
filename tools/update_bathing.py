@@ -34,6 +34,8 @@ SITES = [
     "ukk2101-19030",  # Bournemouth Fisherman's Walk
     "ukk2101-19020",  # Bournemouth Southbourne
     "ukk2101-19000",  # Bournemouth Hengistbury West
+    "ukk2201-18800",  # Christchurch Avon Beach
+    "ukk2204-20000",  # Lulworth Cove
     "ukk2102-19400",  # Poole Harbour Lake
     "ukk2102-19450",  # Poole Harbour Rockley Sands
 ]

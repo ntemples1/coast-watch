@@ -25,7 +25,8 @@ const HOUR = 3600e3, DAY = 24 * HOUR, STALE_AFTER = 2 * HOUR, REFRESH_MS = 5 * 6
 const HOME_ID = 'WXW00865', HOME_BEACH = 'branksome';
 const STORE_KEY = 'coast-watch.v6', OLD_KEY = 'coast-watch.preferences.v2', MOTION_KEY = 'coast-watch.motion-paused';
 
-// A named outfall drives its own card colour. The outfalls list supplies nearby context.
+// A named outfall drives its own card colour (alsoOutfalls: further outfalls that discharge at the same beach, worst status wins).
+// The outfalls list supplies nearby context. Avon Beach has no named outfall: WXW00762 drains to the River Mude, not the beach.
 // bw lists the official EA bathing water id(s) for each beach (see assets/js/bathing.js). Empty bw = not designated.
 const BEACHES = [
   {id:'sandbanks', name:'Sandbanks', lat:50.6858, lon:-1.9445, water:'sea', outfalls:['WXW00991','WXW00955'], bw:['ukk2102-19350']},
@@ -39,6 +40,8 @@ const BEACHES = [
   {id:'fishermans', outfall:'WXW00429', name:'Fisherman’s Walk', lat:50.7206, lon:-1.8170, water:'sea', outfalls:['WXW00429','WXW00153'], bw:['ukk2101-19030']},
   {id:'southbourne', name:'Southbourne', lat:50.7199, lon:-1.7950, water:'sea', outfalls:['WXW00429','WXW00521'], bw:['ukk2101-19020']},
   {id:'hengistbury', outfall:'WXW00521', name:'Hengistbury Head', lat:50.7142, lon:-1.7655, water:'sea', outfalls:['WXW00521'], bw:['ukk2101-19000']},
+  {id:'avon', name:'Avon Beach, Mudeford', lat:50.7292, lon:-1.7336, water:'christchurch', outfalls:['WXW00762'], bw:['ukk2201-18800']},
+  {id:'lulworth', outfall:'WXW00662', alsoOutfalls:['WXW01222'], name:'Lulworth Cove', lat:50.6189, lon:-2.2493, water:'dorset', outfalls:['WXW00662','WXW01222'], bw:['ukk2204-20000']},
   {id:'evening-hill', outfall:'WSX1292', name:'Evening Hill, Lilliput', lat:50.7030, lon:-1.9478, water:'harbour', outfalls:['WSX1292','WSX10118','WXW00955'], bw:[]},
   {id:'baiter', outfall:'WSX10143', name:'Whitecliff and Baiter', lat:50.7128, lon:-1.9655, water:'harbour', outfalls:['WSX10143','WXW00396'], bw:[]},
   {id:'poole-quay', outfall:'WXW00866', name:'Poole Quay', lat:50.7118, lon:-1.9855, water:'harbour', outfalls:['WXW00396','WXW00866','WSX10060'], bw:[]},
@@ -46,7 +49,7 @@ const BEACHES = [
 ];
 const OUTLOOK_SPOTS = [
   ...[HOME_BEACH, 'sandbanks', 'bournemouth-pier', 'boscombe', 'southbourne'].map(id => BEACHES.find(beach => beach.id === id)),
-  {name: 'Avon Beach', lat: 50.727, lon: -1.732}
+  ...['avon', 'lulworth'].map(id => BEACHES.find(beach => beach.id === id))
 ];
 const OUTLOOK_DAYS = 8;
 const OUTLOOK_LOCATIONS = {
@@ -61,7 +64,7 @@ const OUTLOOK_URL = marineUrl({
 const OUTLOOK_WIND_URL = 'https://api.open-meteo.com/v1/forecast?' + new URLSearchParams({
   ...WX_POINT, ...OUTLOOK_LOCATIONS, hourly: 'wind_speed_10m,wind_direction_10m', wind_speed_unit: 'mph'
 });
-const ALIASES = {WXW00865:'Branksome Chine', WXW00155:'Bournemouth Pier (No 1)', WXW00153:'Boscombe (No 1)', WXW00429:'Fisherman’s Walk', WXW00521:'Southbourne, Hengistbury Head', WXW00991:'Shore Road', WXW00955:'Sandbanks Pavilion'};
+const ALIASES = {WXW00865:'Branksome Chine', WXW00155:'Bournemouth Pier (No 1)', WXW00153:'Boscombe (No 1)', WXW00429:'Fisherman’s Walk', WXW00521:'Southbourne, Hengistbury Head', WXW00991:'Shore Road', WXW00955:'Sandbanks Pavilion', WXW00662:'Lulworth Outfall (West Lulworth)', WXW01222:'Lulworth Hambury Farm', WXW00762:'Mudeford Gardens'};
 const KIND_ORDER = {active:0, unknown:1, recent:2, quiet:3};
 const KIND_LABEL = {nearby:'Nearby reports only', active:'Discharging', recent:'Ended in last 24h', quiet:'Not discharging', unknown:'Unavailable'};
 const COLOURS = {active:'#ff6b6f', recent:'#f5b041', quiet:'#4fc9a4', unknown:'#a3a8bd'};
@@ -118,10 +121,14 @@ let outfalls = new Map(), events = [], historyOk = false, checkedAt = null, last
 let weather = null, marine = null, weatherAt = 0, marineAt = 0, weatherFailed = false, marineFailed = false, wxBusy = false;
 const mapIdOf = id => NAMES[id] && NAMES[id][1];
 const nameOf = r => ALIASES[r.id] || titleCase(r.officialName || (NAMES[r.id] && NAMES[r.id][0])) || `Outfall ${r.id}`;
+// Outfalls outside the Poole query box or not on the Poole water list, fetched by id so Avon Beach and Lulworth Cove have context and data.
+const EXTRA_IDS = ['WXW00762', 'WXW00662', 'WXW01222'];
 const COAST_IDS = new Set(['WXW00153', 'WXW00155', 'WXW00429', 'WXW00521', 'WXW00865']);
 const COAST_WATER = /POOLE HARB|POOLE BAY|HOLES BAY|LYTCHETT BAY|PARKSTONE BAY|WAREHAM CHANNEL|ENGLISH CHANNEL|BACK ?WATER CHANNEL/i;
 const inCoverage = a => a && finite(a.Latitude) && finite(a.Longitude) && a.Latitude >= 50.65 && a.Latitude <= 50.8 && a.Longitude >= -2.1 && a.Longitude <= -1.7 && (COAST_IDS.has(a.Id) || COAST_WATER.test(a.ReceivingWaterCourse || ''));
 function areaOf(r) {
+  if (r.id === 'WXW00762') return 'christchurch';
+  if (r.id === 'WXW00662' || r.id === 'WXW01222') return 'lulworth';
   if (['WXW00153', 'WXW00155', 'WXW00429', 'WXW00521'].includes(r.id)) return 'bournemouth';
   if (r.id === HOME_ID) return 'branksome';
   if (/ENGLISH CHANNEL|POOLE BAY/i.test(r.water) && r.lon > -1.89) return 'bournemouth';
@@ -168,12 +175,19 @@ async function refreshOutfalls() {
   if (loading) return; loading = true; $('refresh').disabled = true; document.body.classList.add('busy');
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 20000);
   try {
-    const act = await getJSON(`${ARC}${FEEDS.activity}?${qs({where: 'Latitude >= 50.65 AND Latitude <= 50.80 AND Longitude >= -2.10 AND Longitude <= -1.70', outFields: 'Id,Status,StatusStart,LatestEventStart,LatestEventEnd,Latitude,Longitude,ReceivingWaterCourse,LastUpdated', resultRecordCount: '2000'})}`, ctl.signal);
+    const ACT_FIELDS = 'Id,Status,StatusStart,LatestEventStart,LatestEventEnd,Latitude,Longitude,ReceivingWaterCourse,LastUpdated';
+    const [act, extra] = await Promise.all([
+      getJSON(`${ARC}${FEEDS.activity}?${qs({where: 'Latitude >= 50.65 AND Latitude <= 50.80 AND Longitude >= -2.10 AND Longitude <= -1.70', outFields: ACT_FIELDS, resultRecordCount: '2000'})}`, ctl.signal),
+      // A failed extra request only leaves those outfalls as Unavailable (see EXPECTED below), never as all-clear.
+      getJSON(`${ARC}${FEEDS.activity}?${qs({where: `Id IN (${inList(EXTRA_IDS)})`, outFields: ACT_FIELDS, resultRecordCount: '50'})}`, ctl.signal).catch(() => null)
+    ]);
     if (!Array.isArray(act.features) || act.exceededTransferLimit) throw new Error('Incomplete feed');
     const fresh = act.features.map(f => f.attributes).filter(inCoverage);
     if (!fresh.length || fresh.some(a => typeof a.Id !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(a.Id))) throw new Error('No usable local records');
+    const more = extra && Array.isArray(extra.features) && !extra.exceededTransferLimit ? extra.features.map(f => f.attributes)
+      .filter(a => a && EXTRA_IDS.includes(a.Id) && finite(a.Latitude) && finite(a.Longitude) && !fresh.some(x => x.Id === a.Id)) : [];
     const next = new Map();
-    for (const a of fresh) next.set(a.Id, {...a, id: a.Id, lat: a.Latitude, lon: a.Longitude, water: a.ReceivingWaterCourse || '', mapId: mapIdOf(a.Id)});
+    for (const a of [...fresh, ...more]) next.set(a.Id, {...a, id: a.Id, lat: a.Latitude, lon: a.Longitude, water: a.ReceivingWaterCourse || '', mapId: mapIdOf(a.Id)});
     for (const [id, lat, lon, water] of EXPECTED) if (!next.has(id)) next.set(id, {id, lat, lon, water, missing: true, mapId: mapIdOf(id)});
     for (const [id, old] of outfalls) if (!next.has(id)) next.set(id, {...old, missing: true});
     const mapIds = [...next.values()].map(r => r.mapId).filter(Boolean);
@@ -197,7 +211,7 @@ async function refreshOutfalls() {
       events = [...seen.values()]; historyOk = true;
     } else historyOk = false;
     outfalls = next; checkedAt = Date.now(); lastError = null;
-    const times = fresh.map(a => a.LastUpdated).filter(v => isTime(v)); sourceUpdated = times.length ? Math.max(...times) : null;
+    const times = [...fresh, ...more].map(a => a.LastUpdated).filter(v => isTime(v)); sourceUpdated = times.length ? Math.max(...times) : null;
   } catch (err) {
     lastError = err.name === 'AbortError' ? 'Wessex Water took too long to respond' : (err.message || 'Request failed');
   } finally {
@@ -307,9 +321,12 @@ function rainStrip() {
 
 // ---------- derived ----------
 function beachSummary(beach) {
-  const local = beach.outfall ? record(beach.outfall) : null;
-  const status = beach.outfall ? statusOf(local) : {kind: 'nearby', label: KIND_LABEL.nearby};
-  const nearby = beach.outfalls.filter(id => id !== beach.outfall).map(id => ({id, report: record(id)}));
+  const own = beach.outfall ? [beach.outfall, ...(beach.alsoOutfalls || [])] : [];
+  // Own outfalls only. With more than one, the worst status drives the card (first listed wins a tie).
+  const ranked = own.map(id => { const r = record(id); return {r, s: statusOf(r)}; }).sort((a, b) => KIND_ORDER[a.s.kind] - KIND_ORDER[b.s.kind]);
+  const local = ranked.length ? ranked[0].r : null;
+  const status = ranked.length ? ranked[0].s : {kind: 'nearby', label: KIND_LABEL.nearby};
+  const nearby = beach.outfalls.filter(id => !own.includes(id)).map(id => ({id, report: record(id)}));
   return {local, status, nearby};
 }
 function counts() { const c = {active: 0, recent: 0, quiet: 0, unknown: 0}; for (const r of outfalls.values()) c[statusOf(r).kind]++; return c; }
@@ -360,7 +377,7 @@ function renderHome() {
     c.active ? (c.active <= 2 ? `${activeNames.join(' and ')} discharging now` : `${c.active} outfalls discharging now`) :
     c.recent ? `None discharging now, ${c.recent} ended in the last 24h` : 'Nothing reported discharging now';
   const recs = [...outfalls.values()].filter(x => !x.missing && isTime(x.LatestEventEnd)).sort((a, b) => b.LatestEventEnd - a.LatestEventEnd);
-  $('area-sub').textContent = !checkedAt ? '' : `${outfalls.size} monitored outfalls on the coast and in Poole Harbour. ` +
+  $('area-sub').textContent = !checkedAt ? '' : `${outfalls.size} monitored outfalls on the coast and in Poole Harbour, plus Mudeford and Lulworth. ` +
     (c.active > 2 ? `Including ${activeNames.slice(0, 3).join(', ')}. ` : '') +
     (recs[0] && !c.active ? `Most recent discharge ended ${ago(Date.now() - recs[0].LatestEventEnd)} ago at ${nameOf(recs[0])}. ` : '') +
     (c.unknown ? `${c.unknown} unavailable, so check those spots separately.` : '');
@@ -528,7 +545,7 @@ function renderBeaches() {
   let group = null;
   for (const b of ordered) {
     const g = b.id === HOME_BEACH || saved.beaches.has(b.id) ? 'mine' : b.water;
-    if (g !== group) { list.append(el('h3', 'group', {mine: 'Your beaches', sea: 'Poole Bay', harbour: 'Poole Harbour'}[g])); group = g; }
+    if (g !== group) { list.append(el('h3', 'group', {mine: 'Your beaches', sea: 'Poole Bay', christchurch: 'Christchurch Bay', dorset: 'Dorset coast', harbour: 'Poole Harbour'}[g])); group = g; }
     list.append(beachCard(b));
   }
 }
@@ -1209,7 +1226,7 @@ async function renderMap() {
   }
   requestAnimationFrame(() => {
     map.invalidateSize();
-    if (!fitted && outfalls.size && $('map').offsetWidth) { fitted = true; map.fitBounds(L.latLngBounds([...BEACHES.map(b => [b.lat, b.lon]), ...allRecords().map(r => [r.lat, r.lon])]).pad(0.03), {animate: false}); }
+    if (!fitted && outfalls.size && $('map').offsetWidth) { fitted = true; map.fitBounds(L.latLngBounds([...BEACHES, ...allRecords()].filter(p => p.lon > -2.12).map(p => [p.lat, p.lon])).pad(0.03), {animate: false}); }
   });
 }
 async function focusOutfall(id) {

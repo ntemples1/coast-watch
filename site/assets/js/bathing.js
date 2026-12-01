@@ -1,7 +1,7 @@
 // Environment Agency bathing water classifications, snapshot made by tools/update_bathing.py.
 // Official annual classifications only. No live forecasts are stored here.
 window.CW_BATHING={
- "snapshot": "2026-11-26",
+ "snapshot": "2026-12-01",
  "sites": {
   "ukk2102-19350": {
    "name": "Poole Sandbanks Peninsular",
@@ -138,6 +138,32 @@ window.CW_BATHING={
    "lat": 50.7168,
    "lon": -1.7711,
    "rainWarning": false,
+   "classes": {
+    "2025": "Excellent",
+    "2024": "Excellent",
+    "2023": "Excellent",
+    "2022": "Excellent",
+    "2021": "Excellent"
+   }
+  },
+  "ukk2201-18800": {
+   "name": "Christchurch Avon Beach",
+   "lat": 50.7292,
+   "lon": -1.7336,
+   "rainWarning": false,
+   "classes": {
+    "2025": "Excellent",
+    "2024": "Excellent",
+    "2023": "Excellent",
+    "2022": "Excellent",
+    "2021": "Excellent"
+   }
+  },
+  "ukk2204-20000": {
+   "name": "Lulworth Cove",
+   "lat": 50.6189,
+   "lon": -2.2493,
+   "rainWarning": true,
    "classes": {
     "2025": "Excellent",
     "2024": "Excellent",

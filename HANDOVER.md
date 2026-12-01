@@ -47,7 +47,7 @@ Static HTML, CSS and JS. No server code, no backend, no keys. The browser talks 
 
 `data.js` is a lookup only. It stores no statuses. `CW_EXPECTED` lists local outfalls so a monitor missing from the feed shows as Unavailable, never as all-clear.
 
-Cache-busting on the current CSS/JS uses `?rev=20261126` (and `data.js` still uses `?v=6.1`).
+Cache-busting: `app-6.7.js`, `bathing.js` and `data.js` use `?rev=20261201`; the CSS is still `?rev=20261126`.
 
 ## What is in this version (v6.7 plus bathing water)
 
@@ -57,9 +57,11 @@ Wind over Poole Bay. A north-up, non-interactive Leaflet map (`#wind-map`) sits 
 
 Branksome wave forecast. Home panel with combined wave height, primary swell and wind-wave (chop) from the marine hourly request. 24-hour chart, hour slider, and a note of how far the model grid point is from Branksome.
 
-8-day wave outlook. Compares daily peak offshore height at Branksome, Sandbanks, Bournemouth Pier, Boscombe, Southbourne and Avon Beach. Fetch is lazy: an `IntersectionObserver` (root margin 180px) calls `refreshWaveOutlook()` when `#outlook-panel` nears the viewport.
+8-day wave outlook. Compares daily peak offshore height at Branksome, Sandbanks, Bournemouth Pier, Boscombe, Southbourne, Avon Beach and Lulworth Cove. Fetch is lazy: an `IntersectionObserver` (root margin 180px) calls `refreshWaveOutlook()` when `#outlook-panel` nears the viewport.
 
-Beach card colour. `BEACHES` entries may have a named `outfall`. That outfall alone drives the card and map-pin colour. The `outfalls` list is nearby context only. Beaches without a named outfall show "Nearby reports only" and do not turn amber just because a neighbour spilled. Named outfalls today: Shore Road (`WXW00991`), Branksome Chine (`WXW00865`), Bournemouth Pier, Boscombe Pier, Fisherman's Walk, Hengistbury Head, Evening Hill, Whitecliff and Baiter, Poole Quay, Hamworthy. Nearby-only: Sandbanks, Canford Cliffs, Alum Chine, Durley Chine, Southbourne. Branksome does not include Shore Road. Sandbanks and Canford Cliffs still list Shore Road in nearby reports, pending any further review.
+Beach card colour. `BEACHES` entries may have a named `outfall`. That outfall alone drives the card and map-pin colour. The `outfalls` list is nearby context only. Beaches without a named outfall show "Nearby reports only" and do not turn amber just because a neighbour spilled. Named outfalls today: Lulworth Cove (`WXW00662` plus `WXW01222`), Shore Road (`WXW00991`), Branksome Chine (`WXW00865`), Bournemouth Pier, Boscombe Pier, Fisherman's Walk, Hengistbury Head, Evening Hill, Whitecliff and Baiter, Poole Quay, Hamworthy. Nearby-only: Avon Beach, Sandbanks, Canford Cliffs, Alum Chine, Durley Chine, Southbourne. Branksome does not include Shore Road.
+
+Lulworth Cove and Avon Beach (added 1 Dec 2026). Lulworth Cove is named on `WXW00662` (West Lulworth Lulworth Outfall PS, map id `14588B`) with `WXW01222` (West Lulworth Hambury Farm, `13337B`) in `alsoOutfalls`. Both discharge at the same English Channel point beside the cove, and the worst status of the two drives the card. Avon Beach has no named outfall, so it shows "Nearby reports only". The one nearby context outfall is `WXW00762` (Mudeford Gardens, `15043B`), which drains to the River Mude, not the beach. Do not promote it to `outfall` without Neil agreeing. These three sit outside the Poole query box or the Poole water list, so `app-6.7.js` fetches them by id (`EXTRA_IDS`) in a second activity request. If that request fails they show as Unavailable. Both new beaches have their own map pin, area filter option (Mudeford, Lulworth) and EA bathing water (`ukk2201-18800` Avon Beach, `ukk2204-20000` Lulworth Cove). Both are in the 8-day wave outlook. Weather, marine and the wind map still use the single Branksome point. The first map view fits Poole to Mudeford only; Lulworth is reached from its beach card (Show on map). Sandbanks and Canford Cliffs still list Shore Road in nearby reports, pending any further review.
 
 Moon disc. Meeus chapter 49 phase maths, with large faces from a NASA moon photo (`assets/beachbuds-6.4/moon-nasa.jpg`, credit https://svs.gsfc.nasa.gov/5001/) clipped to the lit shape.
 
